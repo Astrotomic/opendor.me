@@ -17,6 +17,11 @@ class Repository extends Component
         }
     }
 
+    public function shouldRender(): bool
+    {
+        return $this->repository->owner !== null;
+    }
+
     public function render(): View
     {
         return view('components.card.repository');
