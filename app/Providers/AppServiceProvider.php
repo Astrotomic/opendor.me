@@ -39,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(Numeral::class, static function (): Numeral {
             $numeral = new Numeral;
             $numeral->setLanguageManager(new LanguageManager);
+            $numeral->setZeroFormat('0');
 
             return $numeral;
         });
