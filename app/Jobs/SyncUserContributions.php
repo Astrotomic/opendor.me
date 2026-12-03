@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
+use Illuminate\Support\Facades\Log;
 
 class SyncUserContributions extends GithubJob
 {
@@ -26,13 +27,31 @@ class SyncUserContributions extends GithubJob
         do {
             $start = $end->subMonths(3);
 
-            $response = $this->user->github()->post('/graphql', [
+            $httpResponse = $this->user->github()->post('/graphql', [
                 'query' => $this->query(),
                 'variables' => [
                     'from' => $start->startOfDay()->toIso8601ZuluString(),
                     'to' => $end->endOfDay()->toIso8601ZuluString(),
                 ],
-            ])->json('data.viewer.contributionsCollection');
+            ]);
+
+            $response = $httpResponse->json('data.viewer.contributionsCollection');
+
+            if (
+                ! is_array($response)
+                || ! is_bool($response['hasActivityInThePast'] ?? null)
+                || ! is_array($response['commitContributionsByRepository'] ?? null)
+            ) {
+                Log::warning('GitHub returned an incomplete contribution collection.', [
+                    'user_id' => $this->user->id,
+                    'request_id' => $httpResponse->header('X-GitHub-Request-Id'),
+                    'error_types' => $httpResponse->json('errors.*.type', []),
+                ]);
+
+                $this->release(now()->addMinutes(5));
+
+                return;
+            }
 
             foreach (data_get($response, 'commitContributionsByRepository.*.repository.nameWithOwner', []) as $name) {
                 $repository = Repository::fromName($name);
